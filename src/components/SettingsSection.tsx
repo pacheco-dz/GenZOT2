@@ -150,9 +150,9 @@ export default function SettingsSection({ animals, onRestoreAnimals, onResetAllD
         'Raca3': '',
         'Pct3': 0,
         'Peso_Nascimento': 32.5,
-        'Peso_Desmame': 210,
-        'Peso_Sobreano': 380,
-        'Perimetro_Escrotal': 34,
+        'Peso_Desmame': 210.0,
+        'Peso_Sobreano': 380.0,
+        'Perimetro_Escrotal': 34.5,
         'Area_Olho_Lombo': 75.2,
         'Espessura_Gordura_Subcutanea': 4.5,
         'Score_C_E': 4,
@@ -184,13 +184,60 @@ export default function SettingsSection({ animals, onRestoreAnimals, onResetAllD
         'Score_C_E': 3,
         'Score_P_P': 4,
         'Score_M_M': 4
+      },
+      {
+        'ID': 'BOV-E03',
+        'Nome': 'GenoBezerro F1',
+        'Especie': 'bovino',
+        'Sexo': 'M',
+        'Data_Nascimento': '2024-04-01',
+        'Rebanho': 'Fazenda_Pampa',
+        'Manejo': 'Creep_Feeding',
+        'ID_Pai': 'BOV-F01',
+        'ID_Mae': 'BOV-E02',
+        'Raca1': 'Angus',
+        'Pct1': 50,
+        'Raca2': 'Nelore',
+        'Pct2': 50,
+        'Raca3': '',
+        'Pct3': 0,
+        'Peso_Nascimento': 33.0,
+        'Peso_Desmame': 225.0,
+        'Peso_Sobreano': 410.0,
+        'Perimetro_Escrotal': 36.0,
+        'Area_Olho_Lombo': 78.0,
+        'Espessura_Gordura_Subcutanea': 6.0,
+        'Score_C_E': 5,
+        'Score_P_P': 5,
+        'Score_M_M': 4
       }
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(sampleData, { header: headers });
+    const dictionaryData = [
+      { 'Coluna': 'ID', 'Obrigatorio': 'SIM', 'Formato': 'Texto/Número', 'Descrição': 'Identificador único do animal no rebanho.' },
+      { 'Coluna': 'Nome', 'Obrigatorio': 'NÃO', 'Formato': 'Texto', 'Descrição': 'Nome ou registro RGD do animal.' },
+      { 'Coluna': 'Especie', 'Obrigatorio': 'SIM', 'Formato': 'Texto', 'Descrição': "Tipo de animal: 'bovino' ou 'ovino'." },
+      { 'Coluna': 'Sexo', 'Obrigatorio': 'SIM', 'Formato': 'Texto (M/F)', 'Descrição': "'M' para Macho ou 'F' para Fêmea." },
+      { 'Coluna': 'Data_Nascimento', 'Obrigatorio': 'NÃO', 'Formato': 'YYYY-MM-DD', 'Descrição': 'Data de nascimento para cálculo de safras.' },
+      { 'Coluna': 'Rebanho', 'Obrigatorio': 'NÃO', 'Formato': 'Texto', 'Descrição': 'Propriedade ou fazenda de origem.' },
+      { 'Coluna': 'Manejo', 'Obrigatorio': 'NÃO', 'Formato': 'Texto', 'Descrição': 'Lote contemporâneo ou tipo de manejo (Ex: Pasto).' },
+      { 'Coluna': 'ID_Pai', 'Obrigatorio': 'NÃO', 'Formato': 'Texto', 'Descrição': 'ID do pai para genealogia e matriz A.' },
+      { 'Coluna': 'ID_Mae', 'Obrigatorio': 'NÃO', 'Formato': 'Texto', 'Descrição': 'ID da mãe para genealogia e matriz A.' },
+      { 'Coluna': 'Raca1 / Pct1', 'Obrigatorio': 'NÃO', 'Formato': 'Texto / %', 'Descrição': 'Raça principal e porcentagem (Ex: Nelore 100).' },
+      { 'Coluna': 'Pesagens', 'Obrigatorio': 'NÃO', 'Formato': 'Decimal (kg)', 'Descrição': 'Pesos ao Nasc, Desmame e Sobreano.' }
+    ];
+
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Template_Plantel');
-    XLSX.writeFile(workbook, 'genzot_template_referencia.xlsx');
+
+    const wsData = XLSX.utils.json_to_sheet(sampleData, { header: headers });
+    wsData['!cols'] = headers.map(h => ({ wch: Math.max(h.length + 3, 14) }));
+    XLSX.utils.book_append_sheet(workbook, wsData, 'Modelo_Coleta_Plantel');
+
+    const wsDict = XLSX.utils.json_to_sheet(dictionaryData);
+    wsDict['!cols'] = [{ wch: 20 }, { wch: 14 }, { wch: 18 }, { wch: 60 }];
+    XLSX.utils.book_append_sheet(workbook, wsDict, 'Dicionario_e_Instrucoes');
+
+    XLSX.writeFile(workbook, 'GenZOT_Modelo_Coleta_Plantel.xlsx');
   };
 
   // Helper method to upload and parse Excel (.xlsx) data to restore/merge animal database

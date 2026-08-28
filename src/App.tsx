@@ -4,9 +4,11 @@
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Animal, GeneticParameters, SelectionIndexConfig, Species } from './types';
+import { Animal, GeneticParameters, SelectionIndexConfig, Species, WeightStandardizationSettings, CustomLote } from './types';
 import { initialAnimals, defaultGeneticParameters, defaultSelectionIndexConfig } from './utils/dummyData';
 import { solveBLUP, computeRelationshipMatrix, buildClosedSortedPedigree, computeHeterozygosity } from './utils/math';
+import { DEFAULT_WEIGHT_STANDARDIZATION } from './utils/weightStandardization';
+
 
 // Modular Components Imports
 import ProducerView from './components/ProducerView';
@@ -17,11 +19,13 @@ import ReferenceSection from './components/ReferenceSection';
 import GeneticSimulator from './components/GeneticSimulator';
 import SettingsSection from './components/SettingsSection';
 import ReportModal from './components/ReportModal';
+import AnalysisScopeBar, { AnalysisScopeConfig } from './components/AnalysisScopeBar';
+import AboutSection from './components/AboutSection';
 
 import logoUrl from './assets/images/genecorte_bovino_logo_v2_1782841611872.jpg';
 import LoginScreen from './components/LoginScreen';
 
-import { Sprout, LayoutDashboard, Settings, UserCheck, BookOpen, Layers, ShieldCheck, TrendingUp, HelpCircle, LogOut, Sliders, FileText, Dna } from 'lucide-react';
+import { Sprout, LayoutDashboard, Settings, UserCheck, BookOpen, Layers, ShieldCheck, TrendingUp, HelpCircle, LogOut, Sliders, FileText, Dna, GraduationCap, Info } from 'lucide-react';
 
 export default function App() {
   const loadState = <T,>(key: string, defaultVal: T): T => {
@@ -44,11 +48,49 @@ export default function App() {
   });
 
   // App-level state
-  const [animals, setAnimals] = useState<Animal[]>(() => loadState('geno_animals', initialAnimals));
+  const [animals, setAnimals] = useState<Animal[]>(() => {
+    const loaded = loadState<Animal[]>('geno_animals', initialAnimals);
+    // Auto-merge initial benchmark animals if missing from stored state
+    const existingIds = new Set(loaded.map(a => a.id));
+    const missing = initialAnimals.filter(a => !existingIds.has(a.id));
+    if (missing.length > 0) {
+      const merged = [...loaded, ...missing];
+      try {
+        localStorage.setItem('geno_animals', JSON.stringify(merged));
+      } catch (e) {
+        console.error('Failed to update geno_animals in localStorage', e);
+      }
+      return merged;
+    }
+    return loaded;
+  });
 
   const [geneticParams, setGeneticParams] = useState<GeneticParameters>(() => loadState('geno_params', defaultGeneticParameters));
   const [indexConfig, setIndexConfig] = useState<SelectionIndexConfig>(() => loadState('geno_index', defaultSelectionIndexConfig));
   
+  // Genetic Analysis Scope state
+  const [scopeConfig, setScopeConfig] = useState<AnalysisScopeConfig>(() => {
+    const raw = loadState<any>('geno_scope', {
+      mode: 'all',
+      selectedRebanhos: [],
+      selectedManejos: [],
+      selectedBirthYears: []
+    });
+    // Migration helper for legacy single-value config
+    return {
+      mode: raw.mode || 'all',
+      selectedRebanhos: Array.isArray(raw.selectedRebanhos) 
+        ? raw.selectedRebanhos 
+        : (raw.selectedRebanho && raw.selectedRebanho !== 'all' ? [raw.selectedRebanho] : []),
+      selectedManejos: Array.isArray(raw.selectedManejos) 
+        ? raw.selectedManejos 
+        : (raw.selectedManejo && raw.selectedManejo !== 'all' ? [raw.selectedManejo] : []),
+      selectedBirthYears: Array.isArray(raw.selectedBirthYears) 
+        ? raw.selectedBirthYears 
+        : (raw.selectedBirthYear && raw.selectedBirthYear !== 'all' ? [raw.selectedBirthYear] : [])
+    };
+  });
+
   useEffect(() => {
     localStorage.setItem('geno_animals', JSON.stringify(animals));
   }, [animals]);
@@ -62,6 +104,10 @@ export default function App() {
   }, [indexConfig]);
 
   useEffect(() => {
+    localStorage.setItem('geno_scope', JSON.stringify(scopeConfig));
+  }, [scopeConfig]);
+
+  useEffect(() => {
     if (authMode) {
       localStorage.setItem('geno_auth_mode', authMode);
     } else {
@@ -69,18 +115,70 @@ export default function App() {
     }
   }, [authMode]);
 
-  // Dual-mode visualization setting
-  const [viewMode, setViewMode] = useState<'producer' | 'academic'>('producer');
+  // Configuração Global de Padronização de Pesos por Idade Padrão
+  const [weightConfig, setWeightConfig] = useState<WeightStandardizationSettings>(() => {
+    try {
+      const saved = localStorage.getItem('genzot_weight_std_config');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return DEFAULT_WEIGHT_STANDARDIZATION;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('genzot_weight_std_config', JSON.stringify(weightConfig));
+  }, [weightConfig]);
+
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'genzot_weight_std_config' && e.newValue) {
+        try {
+          setWeightConfig(JSON.parse(e.newValue));
+        } catch (err) {}
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  const handleUpdateWeightConfig = (newConfig: Partial<WeightStandardizationSettings>) => {
+    setWeightConfig(prev => ({ ...prev, ...newConfig }));
+  };
+
+  // Custom Lotes state for Mating Wizard
+  const [customLotes, setCustomLotes] = useState<CustomLote[]>(() => {
+    try {
+      const saved = localStorage.getItem('genzot_custom_lotes');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return [];
+  });
+
+  useEffect(() => {
+    localStorage.setItem('genzot_custom_lotes', JSON.stringify(customLotes));
+  }, [customLotes]);
+
+  const handleSaveCustomLote = (lote: CustomLote) => {
+    setCustomLotes(prev => {
+      const idx = prev.findIndex(l => l.id === lote.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = lote;
+        return copy;
+      }
+      return [...prev, lote];
+    });
+  };
+
+  const handleDeleteCustomLote = (id: string) => {
+    setCustomLotes(prev => prev.filter(l => l.id !== id));
+  };
+
+  // Academic mode setting for sub-components (didactic guides & quizzes)
+  const [viewMode] = useState<'producer' | 'academic'>('academic');
+
   
   // Active sub-tab
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'records' | 'mating' | 'simulator' | 'references' | 'settings'>('dashboard');
-
-  // Automatically reset forbidden tabs in producer mode
-  useEffect(() => {
-    if (viewMode === 'producer' && (activeTab === 'simulator' || activeTab === 'references')) {
-      setActiveTab('dashboard');
-    }
-  }, [viewMode, activeTab]);
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'records' | 'mating' | 'academic' | 'simulator' | 'references' | 'settings' | 'about'>('dashboard');
 
   // Global keyboard shortcuts hook for quick tab switching
   useEffect(() => {
@@ -99,7 +197,7 @@ export default function App() {
         }
       }
 
-      // Map '1' to Records, '2' to Dashboard, '3' to Mating, and so on.
+      // Map shortcuts: '1' Records, '2' Dashboard, '3' Mating, '4' Academic, '5' Simulator, '6' References
       switch (e.key) {
         case '1':
           setActiveTab('records');
@@ -111,14 +209,13 @@ export default function App() {
           setActiveTab('mating');
           break;
         case '4':
-          if (viewMode === 'academic') {
-            setActiveTab('simulator');
-          }
+          setActiveTab('academic');
           break;
         case '5':
-          if (viewMode === 'academic') {
-            setActiveTab('references');
-          }
+          setActiveTab('simulator');
+          break;
+        case '6':
+          setActiveTab('references');
           break;
         default:
           break;
@@ -129,7 +226,7 @@ export default function App() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [viewMode]);
+  }, []);
 
   // Active global species state
   const [selectedSpecies, setSelectedSpecies] = useState<Species>('bovino');
@@ -215,13 +312,69 @@ export default function App() {
     }));
   }, [animals]);
 
-  // Reactively solve BLUP/MME evaluations for all active traits
+  // Scoped animals calculation with ancestor pedigree preservation for MME BLUP
+  const { analysisAnimals, directMatches } = useMemo(() => {
+    if (scopeConfig.mode === 'all') {
+      return { analysisAnimals: computedAnimals, directMatches: computedAnimals };
+    }
+
+    let matches: Animal[] = [];
+    if (scopeConfig.mode === 'rebanho') {
+      const selected = scopeConfig.selectedRebanhos || [];
+      matches = selected.length === 0 
+        ? computedAnimals 
+        : computedAnimals.filter(a => a.rebanho && selected.includes(a.rebanho));
+    } else if (scopeConfig.mode === 'manejo') {
+      const selected = scopeConfig.selectedManejos || [];
+      matches = selected.length === 0 
+        ? computedAnimals 
+        : computedAnimals.filter(a => a.manejo && selected.includes(a.manejo));
+    } else if (scopeConfig.mode === 'birthYear') {
+      const selected = scopeConfig.selectedBirthYears || [];
+      matches = selected.length === 0 
+        ? computedAnimals 
+        : computedAnimals.filter(a => a.birthYear && selected.includes(String(a.birthYear)));
+    } else if (scopeConfig.mode === 'custom') {
+      matches = computedAnimals.filter(a => {
+        const passRebanho = (scopeConfig.selectedRebanhos || []).length === 0 || (!!a.rebanho && scopeConfig.selectedRebanhos.includes(a.rebanho));
+        const passManejo = (scopeConfig.selectedManejos || []).length === 0 || (!!a.manejo && scopeConfig.selectedManejos.includes(a.manejo));
+        const passYear = (scopeConfig.selectedBirthYears || []).length === 0 || (!!a.birthYear && scopeConfig.selectedBirthYears.includes(String(a.birthYear)));
+        return passRebanho && passManejo && passYear;
+      });
+    }
+
+    if (matches.length === 0) {
+      return { analysisAnimals: computedAnimals, directMatches: computedAnimals };
+    }
+
+    // Include ancestors to preserve pedigree relationship matrix A^-1 connectivity
+    const idMap = new Map<string, Animal>(computedAnimals.map(a => [a.id, a]));
+    const includedIds = new Set<string>(matches.map(a => a.id));
+
+    const queue = [...matches];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (current.sireId && idMap.has(current.sireId) && !includedIds.has(current.sireId)) {
+        includedIds.add(current.sireId);
+        queue.push(idMap.get(current.sireId)!);
+      }
+      if (current.damId && idMap.has(current.damId) && !includedIds.has(current.damId)) {
+        includedIds.add(current.damId);
+        queue.push(idMap.get(current.damId)!);
+      }
+    }
+
+    const analysisSet = computedAnimals.filter(a => includedIds.has(a.id));
+    return { analysisAnimals: analysisSet, directMatches: matches };
+  }, [computedAnimals, scopeConfig]);
+
+  // Reactively solve BLUP/MME evaluations for all active traits on analysisAnimals
   const evaluationEstimates = useMemo(() => {
-    const pesoDesmame = solveBLUP(computedAnimals, 'pesoDesmame', geneticParams).estimates;
-    const pesoSobreano = solveBLUP(computedAnimals, 'pesoSobreano', geneticParams).estimates;
-    const pe = solveBLUP(computedAnimals, 'pe', geneticParams).estimates;
-    const aol = solveBLUP(computedAnimals, 'aol', geneticParams).estimates;
-    const egs = solveBLUP(computedAnimals, 'egs', geneticParams).estimates;
+    const pesoDesmame = solveBLUP(analysisAnimals, 'pesoDesmame', geneticParams, weightConfig).estimates;
+    const pesoSobreano = solveBLUP(analysisAnimals, 'pesoSobreano', geneticParams, weightConfig).estimates;
+    const pe = solveBLUP(analysisAnimals, 'pe', geneticParams, weightConfig).estimates;
+    const aol = solveBLUP(analysisAnimals, 'aol', geneticParams, weightConfig).estimates;
+    const egs = solveBLUP(analysisAnimals, 'egs', geneticParams, weightConfig).estimates;
 
     return {
       pesoDesmame,
@@ -230,7 +383,8 @@ export default function App() {
       aol,
       egs
     };
-  }, [computedAnimals, geneticParams]);
+  }, [analysisAnimals, geneticParams, weightConfig]);
+
 
   // Action: Add new animal record
   const handleAddAnimal = (newAnimal: Animal) => {
@@ -277,83 +431,53 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F1F5F9] text-slate-900 font-sans antialiased flex flex-col" id="app-container">
+    <div className="min-h-screen bg-[#080D1A] text-slate-100 font-sans antialiased flex flex-col" id="app-container">
       {/* Upper Navigation Rail - Geometric Balance Styled */}
-      <header className="h-auto md:h-16 bg-[#0F172A] flex flex-col md:flex-row items-center justify-between px-6 py-3 md:py-0 border-b border-slate-700 w-full shrink-0">
+      <header className="h-auto md:h-18 bg-[#0C1222]/95 flex flex-col md:flex-row items-center justify-between px-6 py-3.5 md:py-0 border-b border-slate-800/90 w-full shrink-0 shadow-2xl backdrop-blur-md">
         
         {/* Logo & Headline */}
-        <div className="flex items-center space-x-3 mb-3 md:mb-0">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 flex items-center justify-center text-slate-950 shadow-md ring-2 ring-amber-500/40">
-            <Dna className="w-5.5 h-5.5 animate-[pulse_3s_infinite]" />
+        <div className="flex items-center space-x-3.5 mb-3 md:mb-0">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 flex items-center justify-center text-slate-950 shadow-xl ring-2 ring-emerald-400/40 shrink-0">
+            <Dna className="w-7 h-7 text-slate-950 animate-[pulse_3s_infinite]" />
           </div>
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-white leading-tight">
-              Gen<span className="text-amber-500">ZOT</span>
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-wider text-white leading-none font-mono drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+              Gen<span className="text-emerald-400 drop-shadow-[0_0_16px_rgba(52,211,153,0.7)]">ZOT</span>
             </h1>
-            <p className="text-[9px] text-slate-400 uppercase tracking-wider leading-none mt-1">
-              Melhoramento Genético de animais
+            <p className="text-[10px] text-emerald-300/80 font-black uppercase tracking-widest leading-none mt-1">
+              Melhoramento Genético de Animais
             </p>
           </div>
-        </div>
-
-        {/* Dual-Mode Selector slider switch */}
-        <div className="flex items-center bg-slate-800 rounded-full p-1 border border-slate-705 shrink-0 mb-3 md:mb-0">
-          <button
-            onClick={() => setViewMode('producer')}
-            className={`px-4 py-1.5 text-xs font-semibold rounded-full transition-all duration-200 ${
-              viewMode === 'producer'
-                ? 'bg-emerald-500 text-white shadow-sm font-bold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            MODO PRODUTOR
-          </button>
-          <button
-            onClick={() => setViewMode('academic')}
-            className={`px-4 py-1.5 text-xs font-semibold rounded-full transition-all duration-200 ${
-              viewMode === 'academic'
-                ? 'bg-emerald-500 text-white shadow-sm font-bold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            MODO ACADÊMICO
-          </button>
         </div>
 
         {/* Species Selection on the right */}
         <div className="flex items-center space-x-4">
           <button 
             onClick={() => setIsReportOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-[10px] font-extrabold tracking-wider transition-all duration-200 shadow-sm border border-indigo-500 shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-black tracking-wider transition-all duration-200 shadow-md border border-indigo-400/50 shrink-0 cursor-pointer"
             id="global-report-button"
             title="Abrir Centro de Relatórios com exportação Excel & PDF"
           >
-            <FileText className="w-3.5 h-3.5" />
-            RELATÓRIO
+            <FileText className="w-4 h-4" />
+            <span>RELATÓRIO</span>
           </button>
-
-
 
           <button 
             onClick={() => setActiveTab('settings')}
-            className={`flex items-center justify-center p-2 rounded-lg transition-all border shrink-0 cursor-pointer ${
+            className={`flex items-center justify-center p-2.5 rounded-xl transition-all border shrink-0 cursor-pointer ${
               activeTab === 'settings'
-                ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
+                ? 'bg-emerald-500 text-white border-emerald-400 shadow-md ring-1 ring-emerald-400/40'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border-slate-800'
             }`}
             title="Configurações & Backup"
             id="global-settings-button"
           >
-            <Settings className={`w-4 h-4 ${activeTab === 'settings' ? 'text-white animate-spin' : 'text-emerald-500 hover:animate-spin'}`} style={{ animationDuration: '6s' }} />
+            <Settings className={`w-4.5 h-4.5 ${activeTab === 'settings' ? 'text-white animate-spin' : 'text-emerald-400 hover:animate-spin'}`} style={{ animationDuration: '6s' }} />
           </button>
-
-          <div className="w-10 h-10 rounded-full bg-slate-700 border-2 border-emerald-500 hidden sm:block overflow-hidden flex items-center justify-center text-[10px] font-bold text-slate-300" title={`Acessado via: ${authMode}`}>
-            🐄
-          </div>
 
           <button 
             onClick={() => setAuthMode(null)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-bold tracking-wider transition-all border border-rose-500 shadow-sm cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-600/90 hover:bg-rose-600 text-white rounded-lg text-[10px] font-bold tracking-wider transition-all border border-rose-500 shadow-sm cursor-pointer"
             title="Desconectar do sistema"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -362,106 +486,162 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Structural Layout Wrapper */}
-      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+      {/* Main Structural Layout Wrapper with Left Vertical Sidebar Navigation */}
+      <main className="max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex-1 flex flex-col lg:flex-row gap-6">
         
-        {/* Sub-navigation tabs selection */}
-        <div className="flex flex-wrap gap-1 bg-white p-1 rounded-xl border border-slate-200" id="navigation-tabs">
-          <button
-            id="tab-records"
-            onClick={() => setActiveTab('records')}
-            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-              activeTab === 'records'
-                ? 'bg-slate-100 text-slate-900 font-bold border-l-4 border-emerald-500'
-                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-            title="Pressione '1' para acessar rapidamente"
-          >
-            <Settings className="w-4 h-4 text-emerald-500 animate-pulse" />
-            <span>COLETA DE DADOS</span>
-            <kbd className="hidden sm:inline-block ml-1 px-1.5 py-0.25 text-[9px] font-mono font-black text-emerald-700 bg-emerald-50 border border-emerald-200 rounded">1</kbd>
-          </button>
-          <button
-            id="tab-dashboard"
-            onClick={() => setActiveTab('dashboard')}
-            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-              activeTab === 'dashboard'
-                ? 'bg-slate-100 text-slate-900 font-bold border-l-4 border-emerald-500'
-                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-            title="Pressione '2' para acessar rapidamente"
-          >
-            <LayoutDashboard className="w-4 h-4 text-emerald-500" />
-            <span>{viewMode === 'producer' ? 'ANÁLISE GENÉTICA' : 'PARÂMETROS & VARIÂNCIAS'}</span>
-            <kbd className="hidden sm:inline-block ml-1 px-1.5 py-0.25 text-[9px] font-mono font-black text-indigo-700 bg-indigo-50 border border-indigo-200 rounded">2</kbd>
-          </button>
-          <button
-            id="tab-mating"
-            onClick={() => setActiveTab('mating')}
-            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-              activeTab === 'mating'
-                ? 'bg-slate-100 text-slate-900 font-bold border-l-4 border-emerald-500'
-                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-            title="Pressione '3' para acessar rapidamente"
-          >
-            <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>ACASALAMENTO PLANEJADO</span>
-            <kbd className="hidden sm:inline-block ml-1 px-1.5 py-0.25 text-[9px] font-mono font-black text-amber-700 bg-amber-50 border border-amber-200 rounded">3</kbd>
-          </button>
-          {viewMode === 'academic' && (
-            <button
-              id="tab-simulator"
-              onClick={() => setActiveTab('simulator')}
-              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                activeTab === 'simulator'
-                  ? 'bg-slate-100 text-slate-900 font-bold border-l-4 border-emerald-500'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-              title="Pressione '4' para acessar rapidamente"
-            >
-              <TrendingUp className="w-4 h-4 text-emerald-500" />
-              <span>SIMULAR (ΔG)</span>
-              <kbd className="hidden sm:inline-block ml-1 px-1.5 py-0.25 text-[9px] font-mono font-black text-slate-700 bg-slate-100 border border-slate-300 rounded">4</kbd>
-            </button>
-          )}
-          {viewMode === 'academic' && (
-            <button
-              onClick={() => setActiveTab('references')}
-              className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                activeTab === 'references'
-                  ? 'bg-slate-100 text-slate-900 font-bold border-l-4 border-emerald-500'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
-              }`}
-              title="Pressione '5' para acessar rapidamente"
-            >
-              <BookOpen className="w-4 h-4 text-emerald-500" />
-              <span>MANUAL E CIENTÍFICO</span>
-              <kbd className="hidden sm:inline-block ml-1 px-1.5 py-0.25 text-[9px] font-mono font-black text-slate-700 bg-slate-100 border border-slate-300 rounded">5</kbd>
-            </button>
-          )}
-        </div>
+        {/* Left Vertical Navigation Menu Sidebar */}
+        <aside className="w-full lg:w-52 shrink-0">
+          <div className="bg-gradient-to-b from-[#0F172A] to-[#080D1A] p-2.5 rounded-[1.5rem] border border-slate-800/90 shadow-2xl flex flex-col gap-1.5 lg:sticky lg:top-6 backdrop-blur-md" id="navigation-tabs">
+            
+            <div className="px-2.5 py-0.5 text-[9px] font-extrabold uppercase tracking-widest text-slate-400 hidden lg:block">
+              Navegação Principal
+            </div>
 
-        {/* Tab Selection routing components */}
-        <section className="space-y-6" id="active-panel">
+            <button
+              id="tab-records"
+              onClick={() => setActiveTab('records')}
+              className={`flex items-center gap-2 px-2.5 py-1.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer ${
+                activeTab === 'records'
+                  ? 'bg-gradient-to-r from-emerald-600 via-emerald-600 to-emerald-700 text-white shadow-lg shadow-emerald-950/60 border border-emerald-400/50 ring-1 ring-emerald-500/30'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/80 border border-transparent'
+              }`}
+            >
+              <Settings className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'records' ? 'text-white animate-spin' : 'text-emerald-400'}`} style={{ animationDuration: '6s' }} />
+              <span className="truncate">COLETA DE DADOS</span>
+            </button>
+
+            <button
+              id="tab-dashboard"
+              onClick={() => setActiveTab('dashboard')}
+              className={`flex items-center gap-2 px-2.5 py-1.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer ${
+                activeTab === 'dashboard'
+                  ? 'bg-gradient-to-r from-emerald-600 via-emerald-600 to-emerald-700 text-white shadow-lg shadow-emerald-950/60 border border-emerald-400/50 ring-1 ring-emerald-500/30'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/80 border border-transparent'
+              }`}
+            >
+              <LayoutDashboard className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'dashboard' ? 'text-white' : 'text-emerald-400'}`} />
+              <span className="truncate">ANÁLISE GENÉTICA</span>
+            </button>
+
+            <button
+              id="tab-mating"
+              onClick={() => setActiveTab('mating')}
+              className={`flex items-center gap-2 px-2.5 py-1.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer ${
+                activeTab === 'mating'
+                  ? 'bg-gradient-to-r from-emerald-600 via-emerald-600 to-emerald-700 text-white shadow-lg shadow-emerald-950/60 border border-emerald-400/50 ring-1 ring-emerald-500/30'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/80 border border-transparent'
+              }`}
+            >
+              <ShieldCheck className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'mating' ? 'text-white' : 'text-emerald-400'}`} />
+              <span className="truncate">ACASALAMENTO</span>
+            </button>
+
+            {/* Academic Modules Sub-Section */}
+            <div className="pt-1.5 border-t border-indigo-900/60 mt-0.5">
+              <div className="px-2.5 py-0.5 text-[8.5px] font-extrabold uppercase tracking-widest text-indigo-400 hidden lg:block">
+                Módulos de Ensino
+              </div>
+              <button
+                id="tab-academic"
+                onClick={() => setActiveTab('academic')}
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer ${
+                  activeTab === 'academic'
+                    ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 text-white shadow-lg shadow-indigo-950/80 border border-indigo-400/50 ring-1 ring-indigo-400/40'
+                    : 'text-indigo-200 hover:text-white hover:bg-indigo-950/60 border border-transparent'
+                }`}
+                title="Módulo Acadêmico: Equações de Modelo Misto (MME BLUP), Matriz A de Parentesco, Teoria e Quizzes"
+              >
+                <GraduationCap className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'academic' ? 'text-white' : 'text-indigo-400'}`} />
+                <span className="truncate">ACADÊMICO</span>
+              </button>
+
+              <button
+                id="tab-simulator"
+                onClick={() => setActiveTab('simulator')}
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer mt-1 ${
+                  activeTab === 'simulator'
+                    ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-lg shadow-indigo-950/80 border border-indigo-400/50 ring-1 ring-indigo-400/40'
+                    : 'text-indigo-200 hover:text-white hover:bg-indigo-950/60 border border-transparent'
+                }`}
+                title="Simulador Genético Interativo de Seleção, Ganho Genético e Cruzamentos"
+              >
+                <Sliders className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'simulator' ? 'text-white' : 'text-indigo-400'}`} />
+                <span className="truncate">SIMULADOR GENÉTICO</span>
+              </button>
+
+              <button
+                id="tab-references"
+                onClick={() => setActiveTab('references')}
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer mt-1 ${
+                  activeTab === 'references'
+                    ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-lg shadow-indigo-950/80 border border-indigo-400/50 ring-1 ring-indigo-400/40'
+                    : 'text-indigo-200 hover:text-white hover:bg-indigo-950/60 border border-transparent'
+                }`}
+                title="Referências Bibliográficas clássicas e artigos fundamentais de Melhoramento Animal"
+              >
+                <BookOpen className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'references' ? 'text-white' : 'text-indigo-400'}`} />
+                <span className="truncate">REFERÊNCIAS</span>
+              </button>
+            </div>
+
+            {/* Sobre o app Button */}
+            <div className="pt-1.5 border-t border-slate-800/80 mt-1">
+              <button
+                id="tab-about"
+                onClick={() => setActiveTab('about')}
+                className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-[11px] font-bold rounded-xl transition-all cursor-pointer ${
+                  activeTab === 'about'
+                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black shadow-lg shadow-amber-950/60 border border-amber-400/50'
+                    : 'text-slate-300 hover:text-white hover:bg-slate-800/80 border border-transparent'
+                }`}
+                title="Conheça os objetivos, metodologias e funcionalidades do GenZOT"
+              >
+                <HelpCircle className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'about' ? 'text-slate-950' : 'text-amber-400'}`} />
+                <span className="truncate">SOBRE O APP</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Content Area */}
+        <div className="flex-1 min-w-0 space-y-6">
+          {/* Global Genetic Analysis Scope Bar */}
+          <AnalysisScopeBar
+            scopeConfig={scopeConfig}
+            onUpdateScope={setScopeConfig}
+            animals={computedAnimals}
+            scopedAnimalsCount={analysisAnimals.length}
+            directMatchesCount={directMatches.length}
+            onGoToMating={() => setActiveTab('mating')}
+          />
+
+          {/* Tab Selection routing components */}
+          <section className="space-y-6" id="active-panel">
           {activeTab === 'dashboard' && (
-            viewMode === 'producer' ? (
-              <ProducerView
-                animals={computedAnimals}
-                indexConfig={indexConfig}
-                onUpdateIndexConfig={setIndexConfig}
-                evaluationEstimates={evaluationEstimates}
-                selectedSpecies={selectedSpecies}
-                onSelectedSpeciesChange={setSelectedSpecies}
-              />
-            ) : (
-              <AcademicView
-                animals={computedAnimals}
-                geneticParams={geneticParams}
-                onUpdateParams={setGeneticParams}
-                evaluationEstimates={evaluationEstimates}
-              />
-            )
+            <ProducerView
+              animals={directMatches}
+              indexConfig={indexConfig}
+              onUpdateIndexConfig={setIndexConfig}
+              evaluationEstimates={evaluationEstimates}
+              selectedSpecies={selectedSpecies}
+              onSelectedSpeciesChange={setSelectedSpecies}
+              scopeConfig={scopeConfig}
+              onUpdateScope={setScopeConfig}
+              allAnimals={computedAnimals}
+              geneticParams={geneticParams}
+              onUpdateGeneticParams={setGeneticParams}
+              weightConfig={weightConfig}
+              onUpdateWeightConfig={handleUpdateWeightConfig}
+            />
+          )}
+
+          {activeTab === 'academic' && (
+            <AcademicView
+              animals={analysisAnimals}
+              geneticParams={geneticParams}
+              onUpdateParams={setGeneticParams}
+              evaluationEstimates={evaluationEstimates}
+            />
           )}
 
           {activeTab === 'records' && (
@@ -474,17 +654,24 @@ export default function App() {
               selectedSpecies={selectedSpecies}
               onSelectedSpeciesChange={setSelectedSpecies}
               viewMode={viewMode}
+              weightConfig={weightConfig}
+              onUpdateWeightConfig={handleUpdateWeightConfig}
             />
           )}
 
           {activeTab === 'mating' && (
             <MatingWizard
-              animals={computedAnimals}
+              animals={directMatches}
               indexConfig={indexConfig}
               evaluationEstimates={evaluationEstimates}
               selectedSpecies={selectedSpecies}
               onSelectedSpeciesChange={setSelectedSpecies}
               viewMode={viewMode}
+              onGoToBLUP={() => setActiveTab('dashboard')}
+              onUpdateAnimal={handleUpdateAnimal}
+              customLotes={customLotes}
+              onSaveCustomLote={handleSaveCustomLote}
+              onDeleteCustomLote={handleDeleteCustomLote}
             />
           )}
 
@@ -496,6 +683,10 @@ export default function App() {
             <ReferenceSection />
           )}
 
+          {activeTab === 'about' && (
+            <AboutSection />
+          )}
+
           {activeTab === 'settings' && (
             <SettingsSection
               animals={animals}
@@ -504,6 +695,7 @@ export default function App() {
             />
           )}
         </section>
+        </div>
       </main>
 
       {/* Humble, Clean Footer */}

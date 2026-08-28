@@ -6,7 +6,12 @@
 import React, { useState, useMemo } from 'react';
 import { Animal, GeneticParameters } from '../types';
 import { solveBLUP, computeRelationshipMatrix, computeAInverse, buildClosedSortedPedigree } from '../utils/math';
-import { Award, HelpCircle, GraduationCap, Settings, Cpu, Layers, Grid, TrendingUp, Info, Calendar, BookOpen, Sparkles, Sliders } from 'lucide-react';
+import MMEInteractiveLab from './MMEInteractiveLab';
+import DynamicGlossary from './DynamicGlossary';
+import StudyFlashcards from './StudyFlashcards';
+import StudentProgressDashboard from './StudentProgressDashboard';
+import TeachingModulesSection from './TeachingModulesSection';
+import { Award, HelpCircle, GraduationCap, Settings, Cpu, Layers, Grid, TrendingUp, Info, Calendar, BookOpen, Sparkles, Sliders, RotateCcw, CheckCircle2, XCircle, Calculator, Brain, BarChart3 } from 'lucide-react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -31,7 +36,134 @@ export default function AcademicView({
   evaluationEstimates
 }: AcademicViewProps) {
   const [selectedTrait, setSelectedTrait] = useState<'pesoDesmame' | 'pesoSobreano' | 'pe' | 'aol' | 'egs'>('pesoDesmame');
-  const [activeTab, setActiveTab] = useState<'mme' | 'pedigree' | 'formulas' | 'variances'>('mme');
+  const [activeTab, setActiveTab] = useState<'progress' | 'mme_lab' | 'mme' | 'pedigree' | 'formulas' | 'variances' | 'didactic_modules' | 'quiz' | 'glossary' | 'flashcards'>('progress');
+
+  // Academic Quiz state for Genetic Evaluation
+  const [quizAnswers, setQuizAnswers] = useState<{ [key: number]: number }>({});
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+
+  const blupQuizQuestions = [
+    {
+      id: 1,
+      question: 'O que representa o parâmetro α = σ²e / σ²a na diagonal da matriz de equações de modelo misto (MME)?',
+      options: [
+        'A herdabilidade acumulada das características do rebanho',
+        'A razão de variâncias (residual/aditiva) que atua como fator de encolhimento (shrinkage) regularizador das DEPs',
+        'O coeficiente de consanguinidade individual médio entre pais e filhos',
+        'A taxa de ganho genético aditivo esperada por geração'
+      ],
+      correct: 1,
+      explanation: 'Excelente! α é o parâmetro de encolhimento (shrinkage) do BLUP. Quando h² é baixa, σ²e é elevado e α cresce, encolhendo DEPs baseadas em poucas medições em direção à média.'
+    },
+    {
+      id: 2,
+      question: 'Por que o modelo BLUP utiliza a inversa A⁻¹ da matriz de parentesco em vez da matriz A direta?',
+      options: [
+        'Porque a matriz A é singular e não pode ser invertida matematicamente',
+        'Porque Henderson provou que A⁻¹ pode ser montada diretamente a partir do pedigree com alta esparsidade e baixo custo computacional',
+        'Porque A⁻¹ elimina totalmente os efeitos do ambiente sem necessidade de grupos contemporâneos',
+        'Porque A⁻¹ eleva artificialmente a herdabilidade para 100%'
+      ],
+      correct: 1,
+      explanation: 'Exato! As regras de Henderson (1976) e Meuwissen & Luo (1992) permitem construir A⁻¹ diretamente a partir do pedigree de forma extremamente rápida, tornando viável a avaliação de milhares de animais.'
+    },
+    {
+      id: 3,
+      question: 'Qual é a relação matemática direta entre o Valor Genético Estimado (EBV) e a Diferença Esperada na Progênie (DEP)?',
+      options: [
+        'DEP = EBV / 2 (a DEP representa exatamente a metade do valor genético aditivo total do genitor)',
+        'DEP = EBV * h² (a DEP é o EBV multiplicado pela herdabilidade)',
+        'DEP = EBV + Consanguinidade (F)',
+        'A DEP e o EBV são idênticos e possuem o mesmo valor numérico'
+      ],
+      correct: 0,
+      explanation: 'Correto! Um reprodutor transmite uma amostragem mendeliana de exatamente 50% de seus alelos para os filhos. Por isso, a transmissão esperada (DEP) é a metade do seu valor genético aditivo (EBV).'
+    },
+    {
+      id: 4,
+      question: 'O que ocorre com as estimativas de DEPs quando a herdabilidade (h²) de uma característica é ajustada para um valor alto (ex: 60%)?',
+      options: [
+        'O encolhimento (shrinkage) das DEPs diminui e o próprio desempenho medido do animal passa a ter maior peso na estimativa',
+        'As DEPs de todos os animais zeram devido ao efeito da consanguinidade',
+        'A acurácia do modelo cai para zero em todos os indivíduos',
+        'O valor da razão de variâncias α tende ao infinito'
+      ],
+      correct: 0,
+      explanation: 'Perfeito! Com h² alta, o ruído residual σ²e é proporcionalmente menor, o valor de α cai e o modelo confia mais na medição fenotípica individual do próprio animal.'
+    },
+    {
+      id: 5,
+      question: 'Qual é a função do Grupo de Contemporâneos (GC) na estrutura do vetor de efeitos fixos (Xβ) das MME?',
+      options: [
+        'Impedir que touros de centrais sejam avaliados em conjunto com touros da fazenda',
+        'Isolar e remover a variação provocada pelo ambiente compartilhado (fazenda, safra, sexo, manejo) para comparar apenas o mérito genético',
+        'Aumentar o grau de sangue Nelore de todos os descendentes',
+        'Somar o peso ao desmame com o perímetro escrotal'
+      ],
+      correct: 1,
+      explanation: 'Exato! O Grupo de Contemporâneos absorve as diferenças ambientais (pasto, época, sexo, sanidade). Dessa forma, as diferenças remanescentes dentro do mesmo GC refletem a real variação genética aditiva (u).'
+    },
+    {
+      id: 6,
+      question: 'Como a Acurácia (r) de uma DEP é derivada analyticamente a partir da matriz invertida LHS⁻¹ do MME?',
+      options: [
+        'r = √(1 - PEV / σ²a) = √(1 - C_uu * α), onde C_uu é o elemento diagonal referente ao animal na matriz invertida',
+        'r = C_uu * h²',
+        'r = 1 - (σ²e / σ²a)',
+        'r = √(C_uu * PEV)'
+      ],
+      correct: 0,
+      explanation: 'Excelente! A variância do erro de predição é PEV = C_uu * σ²e. A acurácia analítica é r = √(1 - PEV / σ²a) = √(1 - C_uu * α). Quanto mais informações de descendentes e parentes, menor é C_uu e maior é a acurácia!'
+    },
+    {
+      id: 7,
+      question: 'Qual é a principal função zootécnica dos "Touros de Referência" (conectividade genética) entre diferentes rebanhos?',
+      options: [
+        'Aumentar a consanguinidade média para fixar alelos raciais',
+        'Atuar como ponte genética entre Grupos de Contemporâneos de fazendas distintas, permitindo comparar DEPs diretamente entre diferentes propriedades',
+        'Reduzir a necessidade de medir pesos físicos e perimetria nos bezerros',
+        'Garantir que 100% dos bezerros nasçam do sexo masculino'
+      ],
+      correct: 1,
+      explanation: 'Perfeito! Os touros de referência geram filhos em múltiplas fazendas. Isso conecta estatisticamente os GCs de diferentes propriedades, permitindo que o BLUP remova os efeitos de ambiente local e compare o mérito genético de qualquer animal do programa.'
+    },
+    {
+      id: 8,
+      question: 'O que o elemento diagonal A_ii da matriz de parentesco aditivo A representa para o indivíduo i?',
+      options: [
+        'A_ii = 1 + F_i (onde F_i é o coeficiente de consanguinidade individual do animal i)',
+        'A_ii = 1 - F_i',
+        'A_ii = 0.5 * F_i',
+        'A_ii = √(1 + F_i)'
+      ],
+      correct: 0,
+      explanation: 'Correto! A diagonal da matriz A para o animal i é A_ii = 1 + F_i. Para animais não-consanguíneos (F_i = 0), a diagonal vale exatamente 1. Se o animal é fruto de acasalamento consanguíneo, A_ii é maior do que 1.'
+    },
+    {
+      id: 9,
+      question: 'Como é feito o ajuste para idades padrão (ex: P205 e P550) quando se informa a Data de Pesagem e a Data de Nascimento?',
+      options: [
+        'Calcula-se a idade real exata em dias = (Data Pesagem - Data Nascimento) e aplica-se P_205 = ((Peso_obs - PN) / Idade_dias) * 205 + PN',
+        'Divide-se o peso ao desmame pelo ano da safra do animal',
+        'Multiplica-se o peso do nascimento por 205 sem considerar o ganho diário',
+        'Ajusta-se o peso subtraindo 50% da taxa de consanguinidade individual F'
+      ],
+      correct: 0,
+      explanation: 'Exato! O GenZootec calcula a idade real decorrida em dias pela diferença exata entre as datas e isola o ganho diário pós-nascimento subtraindo o PN.'
+    },
+    {
+      id: 10,
+      question: 'Qual a importância do Grupo de Contemporâneos (GC) na Avaliação Genética por Safra?',
+      options: [
+        'Impedir a entrada de animais mestiços na base de dados',
+        'Isolar os efeitos ambientais da safra (clima, pasto, ano) para que as DEPs reflitam apenas desvios genéticos aditivos reais',
+        'Garantir que todos os animais tenham o mesmo peso no momento da pesagem',
+        'Substituir a necessidade de registrar pai e mãe no pedigree'
+      ],
+      correct: 1,
+      explanation: 'Correto! O GC (Safra + Sexo + Manejo) absorve o efeito do ambiente. A DEP do animal no BLUP mede seu desvio genético aditivo em relação à média do seu próprio grupo.'
+    }
+  ];
 
   // Closed and topologically sorted pedigree
   const closedSortedPedigree = useMemo(() => {
@@ -56,15 +188,15 @@ export default function AcademicView({
   }, [animals, selectedTrait, geneticParams]);
 
   // Dynamic parameters modifies
-  const handleH2Change = (val: number) => {
-    // h2 = var_g / (var_g + var_e) -> keep var_g fixed at 15.0 to adjust var_e relative
-    const var_g = 15.0;
-    const var_e = (var_g * (1 - val)) / val;
+  const handleH2Change = (val: number, traitKey: 'pesoDesmame' | 'pesoSobreano' | 'pe' | 'aol' | 'egs' = selectedTrait) => {
+    const clampedVal = Math.max(0.01, Math.min(0.95, Number(val)));
+    const var_g = (geneticParams as any)[`var_g_${traitKey}`] || 15.0;
+    const var_e = (var_g * (1 - clampedVal)) / clampedVal;
     onUpdateParams({
       ...geneticParams,
-      [`h2_${selectedTrait}`]: Number(val.toFixed(2)),
-      [`var_g_${selectedTrait}`]: Number(var_g.toFixed(1)),
-      [`var_e_${selectedTrait}`]: Number(var_e.toFixed(1))
+      [`h2_${traitKey}`]: Number(clampedVal.toFixed(2)),
+      [`var_g_${traitKey}`]: Number(var_g.toFixed(1)),
+      [`var_e_${traitKey}`]: Number(var_e.toFixed(2))
     });
   };
 
@@ -146,89 +278,150 @@ export default function AcademicView({
   return (
     <div className="space-y-6">
       {/* Educational parameter controls banner */}
-      <div className="bg-white rounded-xl shadow-3xs border border-gray-100 p-5 grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="space-y-2 md:col-span-1 border-r border-gray-50 pr-0 md:pr-6">
-          <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5 leading-tight">
-            <GraduationCap className="w-5 h-5 text-indigo-600" />
-            Parâmetros Biométricos do Simulador
-          </h3>
-          <p className="text-[11px] text-gray-500 leading-relaxed">
-            Mude as propriedades genéticas aditivas em tempo real para ver o impacto direto das equações de modelos mistos e nas DEPs.
-          </p>
-
-          <div className="pt-2">
-            <label className="block text-[11px] font-semibold text-gray-500 mb-1">Característica Avaliada</label>
+      <div className="bg-[#0F172A]/90 rounded-xl shadow-2xl backdrop-blur-md border border-slate-800/90 p-5 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-slate-100 flex items-center gap-1.5 leading-tight">
+              <GraduationCap className="w-5 h-5 text-indigo-400" />
+              Painel de Herdabilidades ($h^2$) das Características & Parâmetros BLUP
+            </h3>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Consulte e edite os valores de herdabilidade ($h^2 = \sigma^2_a / \sigma^2_p$) de cada característica zootécnica em tempo real. Os cálculos de variância, razões de encolhimento ($\alpha = \sigma^2_e / \sigma^2_a$) e DEPs do BLUP são atualizados instantaneamente.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 bg-indigo-950/60 p-2 rounded-lg border border-indigo-800/60">
+            <div className="text-right">
+              <span className="text-[10px] text-indigo-300 font-bold block uppercase tracking-wider">Característica Foco:</span>
+              <span className="text-xs font-black text-indigo-200">{activeTraitMeta.label}</span>
+            </div>
             <select
               value={selectedTrait}
               onChange={(e) => setSelectedTrait(e.target.value as any)}
-              className="w-full text-xs border border-gray-200 rounded-md p-1.5 bg-white font-semibold"
+              className="text-xs border border-indigo-700 rounded-md p-1.5 bg-slate-950 font-bold text-indigo-200 focus:ring-1 focus:ring-indigo-500 cursor-pointer shadow-3xs"
             >
               <option value="pesoDesmame">Peso ao Desmame (h²={geneticParams.h2_pesoDesmame})</option>
-              <option value="pesoSobreano">Peso ao Sobreano / Fínal (h²={geneticParams.h2_pesoSobreano})</option>
+              <option value="pesoSobreano">Peso ao Sobreano (h²={geneticParams.h2_pesoSobreano})</option>
               <option value="pe">Perímetro Escrotal (h²={geneticParams.h2_pe})</option>
-              <option value="aol">Área de Olho de Lombo (h²={geneticParams.h2_aol})</option>
-              <option value="egs">Espessura de Gordura (h²={geneticParams.h2_egs})</option>
+              <option value="aol">Área Olho de Lombo (h²={geneticParams.h2_aol})</option>
+              <option value="egs">Espessura Gordura (h²={geneticParams.h2_egs})</option>
             </select>
           </div>
         </div>
 
-        {/* Sliders parameters */}
-        <div className="space-y-4 md:col-span-2 flex flex-col justify-center">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <div className="flex justify-between text-xs font-semibold mb-1" title="Herdabilidade (h²): Proporção da variância fenotípica total atribuída à variância genética aditiva (h² = σ²a / σ²p).">
-                <span className="text-gray-700 border-b border-dashed border-gray-400 cursor-help">Herdabilidade (h²)</span>
-                <span className="font-mono text-indigo-700">{(sys.h2 * 100).toFixed(0)}%</span>
-              </div>
-              <input
-                type="range"
-                min="0.05"
-                max="0.80"
-                step="0.01"
-                value={sys.h2}
-                onChange={e => handleH2Change(Number(e.target.value))}
-                className="w-full h-1 bg-gray-100 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-              />
-              <span className="text-[9px] text-gray-400 block mt-0.5">
-                Proporção da variação total devida à herança aditiva.
-              </span>
-            </div>
+        {/* 5 Trait Heritability Cards Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          {[
+            { key: 'pesoDesmame' as const, label: 'Peso Desmame', code: 'PD', unit: 'kg' },
+            { key: 'pesoSobreano' as const, label: 'Peso Sobreano', code: 'PS', unit: 'kg' },
+            { key: 'pe' as const, label: 'Perímetro Escrotal', code: 'PE', unit: 'cm' },
+            { key: 'aol' as const, label: 'Área Olho Lombo', code: 'AOL', unit: 'cm²' },
+            { key: 'egs' as const, label: 'Espessura Gordura', code: 'EGS', unit: 'mm' }
+          ].map(trait => {
+            const h2Val = (geneticParams as any)[`h2_${trait.key}`] ?? 0.25;
+            const isSelected = selectedTrait === trait.key;
+            const alphaVal = (1 - h2Val) / h2Val;
+            const levelClass = h2Val < 0.20 
+              ? 'bg-amber-950/80 text-amber-300 border-amber-800/60' 
+              : h2Val <= 0.40 
+                ? 'bg-indigo-950/80 text-indigo-300 border-indigo-800/60' 
+                : 'bg-emerald-950/80 text-emerald-300 border-emerald-800/60';
+            const levelLabel = h2Val < 0.20 ? 'Baixa' : h2Val <= 0.40 ? 'Média' : 'Alta';
 
-            <div className="bg-indigo-50/50 rounded-lg p-3 border border-indigo-100/50 flex flex-col justify-center">
-              <span className="text-[10px] uppercase font-bold text-indigo-900 tracking-wider">Razão de Penalização BLUP</span>
-              <div className="flex justify-between items-baseline mt-1 font-mono cursor-help" title="Razão de Variâncias (α = σ²e / σ²a): Utilizada em Z'Z + A⁻¹α. Quanto maior α (menor herdabilidade), mais as estimativas (DEPs) são 'encolhidas' (regredidas) em direção à média para se esquivar de erros amostrais.">
-                <span className="text-[11px] text-gray-500 border-b border-dashed border-gray-400">α = σ²e / σ²a :</span>
-                <span className="text-sm font-black text-indigo-700">{sys.alpha.toFixed(3)}</span>
+            return (
+              <div 
+                key={trait.key}
+                className={`p-3 rounded-xl border transition-all flex flex-col justify-between ${
+                  isSelected 
+                    ? 'bg-indigo-950/40 border-indigo-800/80 ring-2 ring-indigo-500/30 shadow-md' 
+                    : 'bg-slate-900/60 border-slate-800/80 hover:bg-slate-800/60'
+                }`}
+              >
+                <div>
+                  <div className="flex justify-between items-center mb-1">
+                    <button 
+                      onClick={() => setSelectedTrait(trait.key)}
+                      className="text-left font-bold text-xs text-slate-100 hover:text-indigo-400 cursor-pointer flex items-center gap-1"
+                      title="Clique para selecionar esta característica na análise BLUP abaixo"
+                    >
+                      <span className="w-2 h-2 rounded-full bg-indigo-500 inline-block"></span>
+                      <span>{trait.label}</span>
+                    </button>
+                    <span className={`text-[9px] font-mono font-bold px-1.5 py-0.25 rounded border ${levelClass}`}>
+                      {levelLabel}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1 my-2">
+                    <span className="text-[10px] text-slate-400 font-semibold">Herdabilidade (h²):</span>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min="0.05"
+                        max="0.85"
+                        step="0.01"
+                        value={h2Val}
+                        onChange={e => handleH2Change(Number(e.target.value), trait.key)}
+                        className="w-14 text-center font-mono font-bold text-xs bg-slate-950 border border-slate-700 rounded px-1 py-0.5 text-indigo-300 focus:ring-1 focus:ring-indigo-500 shadow-2xs"
+                        title="Digite o valor da herdabilidade (0.05 a 0.85)"
+                      />
+                      <span className="font-mono text-[10px] font-bold text-indigo-400">
+                        {(h2Val * 100).toFixed(0)}%
+                      </span>
+                    </div>
+                  </div>
+
+                  <input
+                    type="range"
+                    min="0.05"
+                    max="0.85"
+                    step="0.01"
+                    value={h2Val}
+                    onChange={e => handleH2Change(Number(e.target.value), trait.key)}
+                    className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500 mb-1"
+                    title="Arraste para ajustar a herdabilidade"
+                  />
+                </div>
+
+                <div className="pt-2 border-t border-slate-800/80 flex justify-between items-center text-[9.5px] font-mono text-slate-400 mt-1">
+                  <span title="Razão de penalização α = σ²e / σ²a">α = {alphaVal.toFixed(2)}</span>
+                  {isSelected ? (
+                    <span className="text-[9px] font-bold text-indigo-300 bg-indigo-950/80 border border-indigo-800/60 px-1.5 py-0.25 rounded">Ativa</span>
+                  ) : (
+                    <button
+                      onClick={() => setSelectedTrait(trait.key)}
+                      className="text-[9px] text-slate-400 hover:text-indigo-400 underline cursor-pointer"
+                    >
+                      Selecionar
+                    </button>
+                  )}
+                </div>
               </div>
-              <span className="text-[9px] text-gray-400 block mt-0.5 leading-tight">
-                Grau de encolhimento (shrinkage). Herdabilidades menores produzem &alpha; maior, reduzindo o efeito genético.
-              </span>
-            </div>
-          </div>
+            );
+          })}
         </div>
       </div>
 
       {/* Dynamic Genetic Trend Chart Section - Recharts */}
-      <div className="bg-white rounded-xl border border-slate-100 p-6 space-y-6 shadow-xs">
-        <div className="flex flex-col lg:flex-row justify-between lg:items-center border-b border-slate-100 pb-4 gap-4">
+      <div className="bg-[#0F172A]/90 rounded-xl border border-slate-800/90 p-6 space-y-6 shadow-2xl backdrop-blur-md">
+        <div className="flex flex-col lg:flex-row justify-between lg:items-center border-b border-slate-800/80 pb-4 gap-4">
           <div className="flex items-center gap-2">
-            <div className="p-2 bg-indigo-50 rounded-lg shrink-0 text-slate-800">
-              <TrendingUp className="w-5 h-5 text-indigo-650" />
+            <div className="p-2 bg-indigo-950/80 border border-indigo-800/50 rounded-lg shrink-0 text-indigo-400">
+              <TrendingUp className="w-5 h-5 text-indigo-400" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">Evolução da Tendência Genética (BLUP)</h3>
+              <h3 className="text-sm font-bold text-slate-100 uppercase tracking-wide">Evolução da Tendência Genética (BLUP)</h3>
               <p className="text-[10px] text-slate-400">Progresso dos valores aditivos médios (DEPs) por safra (ano de nascimento) de ruminantes do rebanho.</p>
             </div>
           </div>
           
-          <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-slate-600">
-            <span className="flex items-center gap-1.5 px-3 py-1 bg-slate-50 border border-slate-200 rounded-lg">
-              <Calendar className="w-3.5 h-3.5 text-indigo-600" />
-              Sajfras: {trendStats.firstYear || 'N/A'} - {trendStats.lastYear || 'N/A'}
+          <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-slate-300">
+            <span className="flex items-center gap-1.5 px-3 py-1 bg-slate-900 border border-slate-800 rounded-lg">
+              <Calendar className="w-3.5 h-3.5 text-indigo-400" />
+              Safras: {trendStats.firstYear || 'N/A'} - {trendStats.lastYear || 'N/A'}
             </span>
-            <span className="flex items-center gap-1.5 px-3 py-1 bg-indigo-50 border border-indigo-250 text-indigo-800 rounded-lg text-[11px]">
-              <Info className="w-3.5 h-3.5 text-indigo-600" />
-              Média DEP Geral: <strong className="font-mono text-indigo-900">{trendStats.avgOverall ?? 0} {activeTraitMeta.unit}</strong>
+            <span className="flex items-center gap-1.5 px-3 py-1 bg-indigo-950/60 border border-indigo-800/60 text-indigo-300 rounded-lg text-[11px]">
+              <Info className="w-3.5 h-3.5 text-indigo-400" />
+              Média DEP Geral: <strong className="font-mono text-indigo-200">{trendStats.avgOverall ?? 0} {activeTraitMeta.unit}</strong>
             </span>
           </div>
         </div>
@@ -236,12 +429,12 @@ export default function AcademicView({
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-stretch">
           
           {/* Recharts Graphical Pane */}
-          <div className="lg:col-span-3 min-h-[280px] bg-slate-50/50 rounded-xl border border-slate-100 p-4 relative flex flex-col justify-between">
+          <div className="lg:col-span-3 min-h-[280px] bg-slate-950/80 rounded-xl border border-slate-800/80 p-4 relative flex flex-col justify-between">
             <div className="flex justify-between items-center mb-3">
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 DEP Média por Geração ({activeTraitMeta.unit})
               </span>
-              <span className="text-[10px] font-mono font-bold text-indigo-700 bg-white border border-indigo-100 px-2.5 py-0.5 rounded-full shadow-3xs">
+              <span className="text-[10px] font-mono font-bold text-indigo-300 bg-indigo-950/80 border border-indigo-800/60 px-2.5 py-0.5 rounded-full">
                 Característica: {activeTraitMeta.label}
               </span>
             </div>
@@ -364,29 +557,45 @@ export default function AcademicView({
       </div>
 
       {/* Deep matrix segments view */}
-      <div className="bg-white rounded-xl border border-gray-100 p-6 space-y-6">
-        <div className="flex justify-between items-center border-b border-gray-100 pb-4 flex-wrap gap-2">
+      <div className="bg-[#0F172A]/90 rounded-xl border border-slate-800/90 p-6 space-y-6 shadow-2xl backdrop-blur-md">
+        <div className="flex justify-between items-center border-b border-slate-800/80 pb-4 flex-wrap gap-2">
           <div className="flex items-center gap-2">
-            <Cpu className="w-5 h-5 text-indigo-600" />
+            <Cpu className="w-5 h-5 text-indigo-400" />
             <div>
-              <h3 className="text-sm font-bold text-gray-900">Lab de Álgebra Linear & Equações Mistos (MME)</h3>
-              <p className="text-[10px] text-gray-400">Verifique a montagem exata dos vetores, matrizes, pedigree e resoluções.</p>
+              <h3 className="text-sm font-bold text-slate-100">Lab de Álgebra Linear & Equações Mistos (MME)</h3>
+              <p className="text-[10px] text-slate-400">Verifique a montagem exata dos vetores, matrizes, pedigree e resoluções.</p>
             </div>
           </div>
 
-          <div className="flex gap-1 bg-gray-100 p-1 rounded-lg">
+          <div className="flex gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 flex-wrap">
+            <button
+              onClick={() => setActiveTab('progress')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 ${
+                activeTab === 'progress' ? 'bg-indigo-600 text-white border border-indigo-400 shadow-md ring-2 ring-indigo-500/20' : 'text-indigo-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-indigo-300" /> Painel de Progresso
+            </button>
+            <button
+              onClick={() => setActiveTab('mme_lab')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1.5 ${
+                activeTab === 'mme_lab' ? 'bg-indigo-600 text-white border border-indigo-400 shadow-md ring-2 ring-indigo-500/20' : 'text-indigo-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-indigo-300" /> Montagem Passo a Passo MME
+            </button>
             <button
               onClick={() => setActiveTab('mme')}
               className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1 ${
-                activeTab === 'mme' ? 'bg-white text-gray-900 shadow-3xs' : 'text-gray-500 hover:text-gray-900'
+                activeTab === 'mme' ? 'bg-slate-800 text-indigo-300 border border-slate-700 shadow-sm' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Grid className="w-3.5 h-3.5" /> Matrizes do MME
+              <Grid className="w-3.5 h-3.5" /> Matrizes Globais MME
             </button>
             <button
               onClick={() => setActiveTab('pedigree')}
               className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1 ${
-                activeTab === 'pedigree' ? 'bg-white text-gray-900 shadow-3xs' : 'text-gray-500 hover:text-gray-900'
+                activeTab === 'pedigree' ? 'bg-slate-800 text-indigo-300 border border-slate-700 shadow-sm' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <Layers className="w-3.5 h-3.5" /> Pedigree e Consanguinidade A
@@ -394,7 +603,7 @@ export default function AcademicView({
             <button
               onClick={() => setActiveTab('formulas')}
               className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1 ${
-                activeTab === 'formulas' ? 'bg-white text-gray-900 shadow-3xs' : 'text-gray-500 hover:text-gray-900'
+                activeTab === 'formulas' ? 'bg-slate-800 text-indigo-300 border border-slate-700 shadow-sm' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" /> Equações de Henderson
@@ -402,17 +611,93 @@ export default function AcademicView({
             <button
               onClick={() => setActiveTab('variances')}
               className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1 ${
-                activeTab === 'variances' ? 'bg-white text-gray-900 shadow-3xs border border-indigo-150' : 'text-gray-500 hover:text-gray-900'
+                activeTab === 'variances' ? 'bg-slate-800 text-indigo-300 border border-slate-700 shadow-sm' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" /> Decomposição de Variâncias & Prática
             </button>
+            <button
+              onClick={() => setActiveTab('didactic_modules')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1 ${
+                activeTab === 'didactic_modules' ? 'bg-indigo-600 text-white border border-indigo-400 shadow-md ring-2 ring-indigo-500/20' : 'text-indigo-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5 text-indigo-300" /> Módulos Didáticos (Ajuste &amp; Safra)
+            </button>
+            <button
+              onClick={() => setActiveTab('glossary')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1 ${
+                activeTab === 'glossary' ? 'bg-indigo-600 text-white border border-indigo-400 shadow-sm' : 'text-indigo-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-indigo-300" /> Glossário Dinâmico
+            </button>
+            <button
+              onClick={() => setActiveTab('flashcards')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1 ${
+                activeTab === 'flashcards' ? 'bg-indigo-600 text-white border border-indigo-400 shadow-sm' : 'text-indigo-300 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              <Brain className="w-3.5 h-3.5 text-indigo-300" /> Cartões de Estudo
+            </button>
+            <button
+              onClick={() => setActiveTab('quiz')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition flex items-center gap-1 ${
+                activeTab === 'quiz' ? 'bg-indigo-600 text-white border border-indigo-400 shadow-sm' : 'text-indigo-300 hover:text-white hover:bg-indigo-950/80'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5" /> Quiz Avaliação Genética
+            </button>
           </div>
         </div>
 
+        {activeTab === 'progress' && (
+          <StudentProgressDashboard
+            quizAnswers={quizAnswers}
+            quizSubmitted={quizSubmitted}
+            quizQuestions={blupQuizQuestions}
+            onNavigate={(tab, step) => {
+              setActiveTab(tab as any);
+            }}
+            onResetQuiz={() => {
+              setQuizAnswers({});
+              setQuizSubmitted(false);
+              setActiveTab('quiz');
+            }}
+          />
+        )}
+
+        {activeTab === 'didactic_modules' && (
+          <TeachingModulesSection />
+        )}
+
+        {activeTab === 'glossary' && (
+          <DynamicGlossary
+            onNavigate={(tab, step) => {
+              setActiveTab(tab);
+            }}
+          />
+        )}
+
+        {activeTab === 'flashcards' && (
+          <StudyFlashcards
+            onNavigate={(tab, step) => {
+              setActiveTab(tab);
+            }}
+          />
+        )}
+
+        {activeTab === 'mme_lab' && (
+          <MMEInteractiveLab
+            animals={animals}
+            geneticParams={geneticParams}
+            onUpdateParams={onUpdateParams}
+          />
+        )}
+
         {activeTab === 'mme' && (
           <div className="space-y-6">
-            <div className="bg-gray-50 rounded-lg p-3 text-[11px] leading-relaxed text-gray-600">
+            <div className="bg-slate-950/80 border border-slate-800/80 rounded-lg p-3 text-[11px] leading-relaxed text-slate-300">
               Abaixo são mostradas as submatrizes mistas calculadas em tempo real. Os eixos representam os <strong>Efeitos Fixos</strong> (Grupos de Contemporâneos e Cruzamentos) seguidos pelos <strong>Valores Aditivos Genéticos Individuais</strong> de cada animal do rebanho fechado.
             </div>
 
@@ -819,6 +1104,123 @@ export default function AcademicView({
             </div>
           );
         })()}
+
+        {activeTab === 'quiz' && (
+          <div className="space-y-6 animate-fade-in text-slate-100">
+            <div className="bg-gradient-to-r from-indigo-900/90 to-purple-900/90 border border-indigo-700/80 rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1 bg-indigo-500/30 text-indigo-200 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-indigo-500/50">
+                  <GraduationCap className="w-3.5 h-3.5 text-indigo-300" /> Sala de Aula & Avaliação
+                </span>
+                <h3 className="text-base font-black text-white">Quiz Zootécnico: Avaliação Genética, MME & BLUP</h3>
+                <p className="text-xs text-indigo-200 leading-relaxed">
+                  Teste os conhecimentos adquiridos sobre modelos mistos, equações de Henderson, matrizes de parentesco $A^{-1}$, razões de variância $\alpha$ e valores genéticos aditivos (DEPs).
+                </p>
+              </div>
+
+              {quizSubmitted && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuizAnswers({});
+                    setQuizSubmitted(false);
+                  }}
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold border border-slate-600 cursor-pointer transition shrink-0"
+                >
+                  <RotateCcw className="w-4 h-4 text-indigo-400" /> Refazer Quiz
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {blupQuizQuestions.map((q, idx) => {
+                const selectedOpt = quizAnswers[q.id];
+                const isCorrect = selectedOpt === q.correct;
+
+                return (
+                  <div key={q.id} className="bg-slate-950/80 border border-slate-800/90 rounded-2xl p-5 space-y-3 shadow-lg">
+                    <div className="flex items-start gap-3">
+                      <span className="flex items-center justify-center w-6 h-6 rounded-lg bg-indigo-950 text-indigo-300 border border-indigo-800 font-extrabold text-xs shrink-0 mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <h4 className="text-xs md:text-sm font-bold text-slate-100 leading-snug">
+                        {q.question}
+                      </h4>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pl-0 md:pl-9 pt-1">
+                      {q.options.map((opt, oIdx) => {
+                        let btnStyle = 'bg-slate-900 hover:bg-slate-800/90 text-slate-300 border-slate-800';
+                        if (selectedOpt === oIdx) {
+                          btnStyle = 'bg-indigo-950/90 text-indigo-200 border-indigo-600 ring-1 ring-indigo-500/50';
+                        }
+
+                        if (quizSubmitted) {
+                          if (oIdx === q.correct) {
+                            btnStyle = 'bg-emerald-950/90 text-emerald-200 border-emerald-500 ring-1 ring-emerald-500/50 font-bold';
+                          } else if (selectedOpt === oIdx && oIdx !== q.correct) {
+                            btnStyle = 'bg-rose-950/90 text-rose-200 border-rose-600 opacity-90';
+                          } else {
+                            btnStyle = 'bg-slate-900/40 text-slate-500 border-slate-800/50 opacity-50';
+                          }
+                        }
+
+                        return (
+                          <button
+                            key={oIdx}
+                            type="button"
+                            disabled={quizSubmitted}
+                            onClick={() => setQuizAnswers(prev => ({ ...prev, [q.id]: oIdx }))}
+                            className={`w-full text-left p-3 rounded-xl border text-[11px] leading-relaxed transition duration-150 flex items-start gap-2.5 ${btnStyle} ${!quizSubmitted ? 'cursor-pointer' : ''}`}
+                          >
+                            <span className="font-bold shrink-0 text-[10px] uppercase opacity-70">
+                              {String.fromCharCode(65 + oIdx)})
+                            </span>
+                            <span className="flex-1">{opt}</span>
+                            {quizSubmitted && oIdx === q.correct && (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                            )}
+                            {quizSubmitted && selectedOpt === oIdx && oIdx !== q.correct && (
+                              <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {quizSubmitted && selectedOpt !== undefined && (
+                      <div className={`ml-0 md:ml-9 p-3 rounded-xl border text-[10.5px] leading-relaxed ${
+                        isCorrect ? 'bg-emerald-950/50 border-emerald-800/60 text-emerald-200' : 'bg-rose-950/50 border-rose-800/60 text-rose-200'
+                      }`}>
+                        <strong>{isCorrect ? '✅ Resposta Correta!' : '❌ Resposta Incorreta!'}</strong> {q.explanation}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="bg-slate-950/90 p-5 rounded-2xl border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+              {!quizSubmitted ? (
+                <button
+                  type="button"
+                  onClick={() => setQuizSubmitted(true)}
+                  disabled={Object.keys(quizAnswers).length < blupQuizQuestions.length}
+                  className="w-full sm:w-auto px-6 py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-black rounded-xl shadow-lg cursor-pointer transition border border-indigo-400/50"
+                >
+                  Enviar Respostas do Quiz
+                </button>
+              ) : (
+                <div className="flex items-center gap-3 text-xs font-bold text-slate-200">
+                  <Award className="w-6 h-6 text-amber-400" />
+                  <span>
+                    Pontuação Final: <strong className="text-emerald-400 text-sm font-mono">{Object.keys(quizAnswers).filter(id => quizAnswers[Number(id)] === blupQuizQuestions.find(q => q.id === Number(id))?.correct).length}</strong> de <strong className="text-indigo-400 text-sm font-mono">{blupQuizQuestions.length}</strong> questões corretas!
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Animal, GeneticParameters, SelectionIndexConfig } from '../types';
+import { Animal, GeneticParameters, SelectionIndexConfig, WeightStandardizationSettings } from '../types';
+import { getDisplayWeight } from './weightStandardization';
+
 
 /**
  * Perform topological sort on pedigree to ensure parents always precede offspring.
@@ -290,8 +292,10 @@ export function solveLinearSystem(M: number[][], r: number[]): { solutions: numb
 export function solveBLUP(
   rawAnimals: Animal[],
   trait: 'pesoDesmame' | 'pesoSobreano' | 'pe' | 'aol' | 'egs',
-  params: GeneticParameters
+  params: GeneticParameters,
+  weightConfig?: WeightStandardizationSettings
 ): {
+
   estimates: { [id: string]: { dep: number; acc: number } };
   systemDetails: {
     mmeLHS: number[][];
@@ -383,8 +387,15 @@ export function solveBLUP(
   // Populate equations with phenotyped animals
   sortedAnimals.forEach(anim => {
     if (!hasPhenotype(anim)) return;
-    const y = anim.phenotypes[trait] as number;
+    let y = anim.phenotypes[trait] as number;
+    if (weightConfig && weightConfig.enabled && (trait === 'pesoDesmame' || trait === 'pesoSobreano')) {
+      const stdRes = getDisplayWeight(anim, trait, weightConfig);
+      if (stdRes.displayValue !== null) {
+        y = stdRes.displayValue;
+      }
+    }
     const aIdx = animalIndexMap.get(anim.id)!;
+
     const gcStr = generateContemporaryGroup(anim);
     const gcIdx = gcIndexMap.get(gcStr)!;
 
@@ -444,7 +455,9 @@ export function solveBLUP(
   const { solutions, inverse } = solveLinearSystem(LHS, RHS);
 
   // 6. Extract DEPs and individual accuracies (PEV-based)
-  // Accuracy = sqrt( 1 - PEV / var_g ) = sqrt( 1 - C_ii * alpha )
+  // PEV_i = c_ii * var_e
+  // Var(u_i) = (1 + F_i) * var_g
+  // Accuracy r_i = sqrt( 1 - PEV_i / Var(u_i) ) = sqrt( 1 - (c_ii * alpha) / (1 + F_i) )
   const result: { [id: string]: { dep: number; acc: number } } = {};
   
   for (let i = 0; i < numRandom; i++) {
@@ -452,16 +465,18 @@ export function solveBLUP(
     const uVal = solutions[numFixed + i];
     const depVal = 0.5 * uVal; // DEP is half of standard breeding value (EBV / u)
     
-    // Diagonal element of inverted LHS
+    // Diagonal element of inverted LHS corresponding to random animal i
     const c_ii = inverse[numFixed + i][numFixed + i];
-    // Guard accuracy to range [0.0, 0.99]
-    let accuracySq = 1.0 - (c_ii * alpha);
+    const fVal = F[anim.id] || 0.0; // Inbreeding coefficient of animal i
+    
+    // Exact theoretical accuracy r_i = sqrt( 1 - (c_ii * alpha) / (1 + F_i) )
+    let accuracySq = 1.0 - (c_ii * alpha) / (1.0 + fVal);
     if (accuracySq < 0) accuracySq = 0;
     let rVal = Math.sqrt(accuracySq);
     if (rVal > 0.99) rVal = 0.99;
 
-    // Minimum baseline accuracy if unmeasured but has parents
-    if (rVal < 0.1 && (anim.sireId || anim.damId)) {
+    // Baseline minimum accuracies for display consistency
+    if (rVal < 0.10 && (anim.sireId || anim.damId)) {
       rVal = 0.15; // pedigree index baseline accuracy
     } else if (rVal < 0.05 && hasPhenotype(anim)) {
       rVal = 0.35; // direct measurement baseline accuracy

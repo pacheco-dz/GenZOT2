@@ -10,17 +10,29 @@ export interface BreedComposition {
   [breedName: string]: number; // Breed Name -> Proportion (0.0 to 1.0), must sum to 1.0
 }
 
+export interface CustomTraitDefinition {
+  id: string;
+  name: string;
+  unit?: string;
+  description?: string;
+}
+
 export interface Phenotypes {
   // Productive traits
   pesoNascimento?: number | null; // kg
   pesoDesmame?: number | null; // kg
   pesoSobreano?: number | null; // kg
   gmd?: number | null; // Average Daily Gain (g/day)
+  idadeDesmameDias?: number | null; // Idade real no desmame (dias)
+  idadeSobreanoDias?: number | null; // Idade real no sobreano (dias)
+  dataPesagemDesmame?: string | null; // Data ISO da pesagem de desmame
+  dataPesagemSobreano?: string | null; // Data ISO da pesagem de sobreano
 
   // Reproductive traits
   pe?: number | null; // Scrotal circumference (cm)
-  ipp?: number | null; // Age at first calving/lambing (days)
-  iep?: number | null; // Calving/lambing interval (days)
+  ipp?: number | null; // Age at first calving (months or days)
+  iep?: number | null; // Calving interval (days)
+  cg?: number | null; // Gestation length (days)
 
   // Carcass traits
   aol?: number | null; // Ribeye area (cm²)
@@ -39,6 +51,10 @@ export interface Phenotypes {
   epmur_M?: number | null;
   epmur_U?: number | null;
   epmur_R?: number | null;
+
+  // Custom user-defined traits (id -> numeric value)
+  customTraits?: Record<string, number | null>;
+  [customKey: string]: any;
 }
 
 export interface Animal {
@@ -55,6 +71,14 @@ export interface Animal {
   manejo: string;        // Management group code (diet, grass, feedlot)
   phenotypes: Phenotypes;
   rfid?: string;          // RFID electronic tag (e.g. ISO 11784/11785)
+  isSemenPurchase?: boolean; // Touro oriundo de compra de doses de sêmen / IATF
+  semenInfo?: {
+    central?: string;         // Nome da Central de Inseminação (ex: Alta Genetics, ABS Pecplan, CRV)
+    codigoCentral?: string;   // Código do touro ou registro na Central
+    dosesEstoque?: number;    // Doses disponíveis em estoque
+    precoDose?: number;       // Preço pago por dose (R$)
+    registroRgd?: string;     // Registro Geral da Associação (RGD)
+  };
   genomicTested?: boolean; // Indicates if the animal has a DNA sample/SNP panel analyzed
   gepds?: {               // Genomic EPDs (gDEPs/gEPDs) combining pedigrees + molecular data
     pesoDesmame?: number;
@@ -71,6 +95,17 @@ export interface Animal {
     egs?: number;
   };
   
+  // Mídias do Animal (Fotos e Vídeos)
+  imageUrl?: string;      // Foto principal do animal (Data URL Base64 ou Link Web)
+  videoUrl?: string;      // Vídeo do animal (Data URL Base64, MP4 ou Link Web/YouTube)
+  mediaList?: Array<{
+    id: string;
+    type: 'image' | 'video';
+    url: string;
+    name?: string;
+    uploadedAt?: string;
+  }>;
+
   // Solved evaluations (computed dynamically based on selected populations or heritability settings)
   f_inbreeding?: number; // Inbreeding Coefficient F
   heterozygosity?: number; // Heterozygosity Coefficient (0.0 to 1.0)
@@ -120,3 +155,25 @@ export interface SelectionIndexConfig {
   weight_aol: number;
   weight_egs: number;
 }
+
+// Configuração de Padronização de Pesagens por Idade Padrão (Bovinos de Corte)
+export type DesmameStandardAge = 120 | 205 | 240;
+export type SobreanoStandardAge = 365 | 450 | 550;
+
+export interface WeightStandardizationSettings {
+  enabled: boolean;               // Habilita ou desabilita a padronização no app
+  desmameAge: DesmameStandardAge;  // Idade padrão ao desmame (ex: 205 dias - P205)
+  sobreanoAge: SobreanoStandardAge; // Idade padrão ao sobreano/ano (ex: 550 dias - P550)
+  defaultPN: number;               // Peso de nascimento de referência quando omitido (ex: 32 kg)
+  usePN?: boolean;                 // Considerar PN no cálculo (Com PN) ou calcular sem descontar PN (Sem PN)
+  useDefaultPN?: boolean;          // Usar PN Padrão como fallback para animais sem registro de nascimento
+}
+
+export interface CustomLote {
+  id: string;
+  name: string;
+  animalIds: string[];
+  description?: string;
+  createdAt?: string;
+}
+

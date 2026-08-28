@@ -91,25 +91,25 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
       </div>
 
       {/* Futuristic soft glows */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-amber-500/10 rounded-full mix-blend-screen filter blur-3xl pointer-events-none"></div>
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-cyan-500/10 rounded-full mix-blend-screen filter blur-3xl pointer-events-none"></div>
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full mix-blend-screen filter blur-3xl pointer-events-none"></div>
 
       {/* Main unified central card */}
       <div className="w-full max-w-md bg-slate-900/95 backdrop-blur-xl border border-slate-800/80 rounded-2xl shadow-2xl overflow-hidden z-10 p-6 md:p-8 relative">
         {/* Accent light bar at the top */}
-        <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-amber-500 via-yellow-500 to-emerald-500"></div>
+        <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-500"></div>
 
         {/* Header Brand */}
         <div className="flex flex-col items-center text-center space-y-3 mb-6 pt-2">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-600 flex items-center justify-center text-slate-950 shadow-lg ring-4 ring-amber-500/30">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 flex items-center justify-center text-slate-950 shadow-lg ring-4 ring-emerald-500/30">
             <Dna className="w-8 h-8 animate-[pulse_3s_infinite]" />
           </div>
           <div>
-            <span className="text-[9px] uppercase font-mono tracking-widest text-amber-400 font-bold bg-amber-950/40 px-2.5 py-0.5 rounded-md border border-amber-900/40">
+            <span className="text-[9px] uppercase font-mono tracking-widest text-emerald-400 font-bold bg-emerald-950/60 px-2.5 py-0.5 rounded-md border border-emerald-800/50">
               Melhoramento de Precisão
             </span>
             <h1 className="text-2xl font-black text-white tracking-tight pt-1">
-              Gen<span className="text-amber-500">ZOT</span>
+              Gen<span className="text-emerald-400 drop-shadow-[0_0_12px_rgba(52,211,153,0.5)]">ZOT</span>
             </h1>
             <p className="text-slate-400 text-xs mt-1 max-w-sm">
               Predição Genética e Planejamento de Acasalamento de animais
@@ -164,7 +164,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                   placeholder="exemplo@ufsm.br ou produtor@fazenda.com.br"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-xl text-slate-100 placeholder-slate-500 text-xs transition duration-200"
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/30 rounded-xl text-slate-100 placeholder-slate-500 text-xs transition duration-200"
                 />
               </div>
             </div>
@@ -179,7 +179,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                     <button
                       type="button"
                       onClick={() => setFormMode('forgot')}
-                      className="text-[10px] font-bold text-amber-500 hover:text-amber-400 transition"
+                      className="text-[10px] font-bold text-emerald-400 hover:text-emerald-300 transition cursor-pointer"
                     >
                       Esqueceu?
                     </button>
@@ -195,12 +195,12 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                     placeholder="Mínimo de 6 caracteres"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    className="w-full pl-10 pr-10 py-2.5 bg-slate-950 border border-slate-800 focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 rounded-xl text-slate-100 placeholder-slate-500 text-xs transition duration-200"
+                    className="w-full pl-10 pr-10 py-2.5 bg-slate-950 border border-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/30 rounded-xl text-slate-100 placeholder-slate-500 text-xs transition duration-200"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-500 hover:text-slate-300 transition duration-150"
+                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-500 hover:text-slate-300 transition duration-150 cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -212,10 +212,10 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 disabled:opacity-50 text-slate-950 text-xs font-extrabold rounded-xl transition duration-150 flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-amber-500/10"
+              className="w-full py-3 px-4 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50 text-white text-xs font-extrabold rounded-xl transition duration-150 flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/50"
             >
               {loading ? (
-                <div className="w-4 h-4 border-2 border-slate-950 border-t-transparent rounded-full animate-spin"></div>
+                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
               ) : (
                 <>
                   <span>
@@ -236,7 +236,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 Não possui conta de acesso?{' '}
                 <button
                   onClick={() => { setFormMode('register'); setMessage(null); }}
-                  className="text-amber-500 font-bold hover:underline"
+                  className="text-emerald-400 font-bold hover:underline cursor-pointer"
                 >
                   Cadastre-se grátis
                 </button>
@@ -246,7 +246,7 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
                 Já é um usuário cadastrado?{' '}
                 <button
                   onClick={() => { setFormMode('login'); setMessage(null); }}
-                  className="text-amber-500 font-bold hover:underline"
+                  className="text-emerald-400 font-bold hover:underline cursor-pointer"
                 >
                   Efetuar login normal
                 </button>
@@ -264,9 +264,9 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
           {/* DEMO BYPASS BUTTON */}
           <button
             onClick={startDemoMode}
-            className="w-full py-3 px-4 bg-slate-800 hover:bg-slate-700/85 text-slate-200 hover:text-white text-xs font-bold rounded-xl transition duration-150 flex items-center justify-center gap-2.5 cursor-pointer border border-slate-700/60 shadow-inner"
+            className="w-full py-3 px-4 bg-slate-800/90 hover:bg-slate-700/90 hover:border-emerald-500/50 text-slate-200 hover:text-white text-xs font-bold rounded-xl transition duration-150 flex items-center justify-center gap-2.5 cursor-pointer border border-slate-700/60 shadow-inner"
           >
-            <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
+            <Sparkles className="w-4 h-4 text-emerald-400 animate-pulse" />
             <span>Entrar como Visitante / Demonstrativo</span>
           </button>
         </div>
@@ -275,9 +275,9 @@ export default function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
         <div className="space-y-1 pt-4 border-t border-slate-800/60 mt-6 text-center">
           <button
             onClick={() => setIsInfoExpanded(!isInfoExpanded)}
-            className="w-full flex items-center justify-center gap-1.5 text-[10px] text-slate-500 hover:text-slate-400 font-semibold transition"
+            className="w-full flex items-center justify-center gap-1.5 text-[10px] text-slate-500 hover:text-slate-400 font-semibold transition cursor-pointer"
           >
-            <HelpCircle className="w-3 h-3 text-amber-500/70" />
+            <HelpCircle className="w-3 h-3 text-emerald-400/80" />
             <span>O que é o GenZOT? Entenda a ciência</span>
           </button>
           {isInfoExpanded && (
